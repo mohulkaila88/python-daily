@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>To-do</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="calendar" aria-label="Calendar">
+      <div class="calendar-head">
+        <button type="button" id="prev-month" class="quiet" aria-label="Previous month">‹</button>
+        <h2 id="month-name" aria-live="polite"></h2>
+        <button type="button" id="next-month" class="quiet" aria-label="Next month">›</button>
+      </div>
+      <div id="weekdays" class="week" aria-hidden="true"></div>
+      <div id="days" class="week"></div>
+      <button type="button" id="go-today" class="quiet" hidden>Back to today</button>
+    </aside>
+
+    <main>
+      <header>
+        <h1 id="day-name"></h1>
+        <p id="day-detail"></p>
+      </header>
+      <p id="problem" class="problem" role="alert" hidden></p>
+      <form id="composer">
+        <span class="plus" aria-hidden="true">+</span>
+        <div id="composer-text" class="text"></div>
+        <div class="time" id="composer-time"></div>
+        <button type="submit" id="add" disabled>Add</button>
+      </form>
+      <ul id="tasks"></ul>
+      <p id="empty" hidden>Nothing here yet.</p>
+    </main>
+  </div>
+
+  <div id="toolbar" role="toolbar" aria-label="Text formatting" hidden>
+    <div id="format-buttons">
+      <button type="button" data-format="bold" aria-label="Bold"><b>B</b></button>
+      <button type="button" data-format="italic" aria-label="Italic"><i>I</i></button>
+      <button type="button" data-format="underline" aria-label="Underline"><u>U</u></button>
+      <button type="button" data-format="bulletList" aria-label="Bulleted list">• List</button>
+      <button type="button" data-format="orderedList" aria-label="Numbered list">1. List</button>
+      <button type="button" data-format="link" aria-label="Link">Link</button>
+    </div>
+    <form id="link-form" hidden>
+      <input id="link-url" type="text" inputmode="url" placeholder="Paste a link" aria-label="Link address">
+      <button type="submit">Apply</button>
+    </form>
+  </div>
+
+  <div id="toast" role="status" hidden>
+    <span>Task deleted</span>
+    <button type="button" id="undo">Undo</button>
+  </div>
+</body>
+</html>

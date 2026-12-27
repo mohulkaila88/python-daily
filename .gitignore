@@ -1,0 +1,8 @@
+# Your tasks stay on your computer
+/data/
+
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+.DS_Store
