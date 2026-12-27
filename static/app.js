@@ -55,57 +55,57 @@ function showProblem(message) {
 }
 
 // ---- Saving edits ----
-// Unsaved changes are kept by task id, apart from the page, so they survive
-// switching days and are retried until the server has them.
+// Unsaved changes are kept by API path, apart from the page, so they
+// survive switching days and are retried until the server has them.
 
 const unsaved = new Map()
 const timers = new Map()
 const sending = new Map()
 
-function queueSave(id, changes, delay = 0) {
-  unsaved.set(id, { ...unsaved.get(id), ...changes })
-  clearTimeout(timers.get(id))
-  timers.set(id, setTimeout(() => save(id), delay))
+function queueSave(path, changes, delay = 0) {
+  unsaved.set(path, { ...unsaved.get(path), ...changes })
+  clearTimeout(timers.get(path))
+  timers.set(path, setTimeout(() => save(path), delay))
 }
 
-async function save(id) {
-  clearTimeout(timers.get(id))
-  if (sending.has(id)) {
-    await sending.get(id)
-    return unsaved.has(id) ? save(id) : undefined
+async function save(path) {
+  clearTimeout(timers.get(path))
+  if (sending.has(path)) {
+    await sending.get(path)
+    return unsaved.has(path) ? save(path) : undefined
   }
-  const changes = unsaved.get(id)
+  const changes = unsaved.get(path)
   if (!changes) return
-  unsaved.delete(id)
-  const request = send(id, changes)
-  sending.set(id, request)
+  unsaved.delete(path)
+  const request = send(path, changes)
+  sending.set(path, request)
   await request
 }
 
-async function send(id, changes) {
+async function send(path, changes) {
   try {
-    await api(`tasks/${id}`, { method: 'PATCH', data: changes })
+    await api(path, { method: 'PATCH', data: changes })
     if (!unsaved.size) showProblem('')
   } catch (error) {
     if (error.status === 404) {
       showProblem('That task no longer exists, so the change was not saved.')
     } else {
       // Anything typed since then is newer, so it wins.
-      unsaved.set(id, { ...changes, ...unsaved.get(id) })
+      unsaved.set(path, { ...changes, ...unsaved.get(path) })
       showProblem(`Not saved yet. ${error.message}`)
-      clearTimeout(timers.get(id))
-      timers.set(id, setTimeout(() => save(id), RETRY_DELAY))
+      clearTimeout(timers.get(path))
+      timers.set(path, setTimeout(() => save(path), RETRY_DELAY))
     }
   } finally {
-    sending.delete(id)
+    sending.delete(path)
   }
 }
 
 const saveAll = () => Promise.all([...new Set([...unsaved.keys(), ...sending.keys()])].map(save))
 
 window.addEventListener('pagehide', () => {
-  for (const [id, changes] of unsaved) {
-    api(`tasks/${id}`, { method: 'PATCH', data: changes, keepalive: true }).catch(() => {})
+  for (const [path, changes] of unsaved) {
+    api(path, { method: 'PATCH', data: changes, keepalive: true }).catch(() => {})
   }
 })
 window.addEventListener('beforeunload', (event) => {
@@ -247,9 +247,17 @@ function timeField(holder, value, onChange) {
 let rows = new Map()
 let loadNumber = 0
 
+const taskPath = (id) => `tasks/${id}`
+
 function taskRow(task) {
+  const path = taskPath(task.id)
   const item = document.createElement('li')
   item.className = 'task'
+  item.dataset.id = task.id
+  const handle = Object.assign(document.createElement('button'), {
+    type: 'button', className: 'handle', title: 'Drag to reorder',
+  })
+  handle.setAttribute('aria-label', 'Reorder task. Drag, or press the up and down arrow keys.')
   const check = Object.assign(document.createElement('input'), {
     type: 'checkbox', checked: task.completed,
   })
@@ -260,12 +268,12 @@ function taskRow(task) {
     type: 'button', className: 'remove', textContent: '×', title: 'Delete task',
   })
   remove.setAttribute('aria-label', 'Delete task')
-  item.append(check, text, time, remove)
+  item.append(handle, check, text, time, remove)
   item.classList.toggle('done', task.completed)
 
   check.addEventListener('change', () => {
     item.classList.toggle('done', check.checked)
-    queueSave(task.id, { completed: check.checked })
+    queueSave(path, { completed: check.checked })
   })
 
   let lastText = task.description_html
@@ -275,7 +283,7 @@ function taskRow(task) {
     onUpdate(current) {
       if (!current.getText().trim()) return
       lastText = current.getHTML()
-      queueSave(task.id, { description_html: lastText }, SAVE_DELAY)
+      queueSave(path, { description_html: lastText }, SAVE_DELAY)
     },
     onBlur(current) {
       // A task needs some text, so an emptied one gets its last text back.
@@ -283,7 +291,7 @@ function taskRow(task) {
     },
   })
 
-  timeField(time, task.due_time, (due_time) => queueSave(task.id, { due_time }))
+  timeField(time, task.due_time, (due_time) => queueSave(path, { due_time }))
   remove.addEventListener('click', () => deleteTask(task.id))
   return { item, editor }
 }
@@ -291,7 +299,7 @@ function taskRow(task) {
 function showTasks(tasks) {
   toolbar.hidden = true
   for (const { editor } of rows.values()) editor.destroy()
-  rows = new Map(tasks.map((task) => [task.id, taskRow({ ...task, ...unsaved.get(task.id) })]))
+  rows = new Map(tasks.map((task) => [task.id, taskRow({ ...task, ...unsaved.get(taskPath(task.id)) })]))
   $('tasks').replaceChildren(...[...rows.values()].map((row) => row.item))
   $('empty').hidden = rows.size > 0
 }
@@ -333,15 +341,16 @@ function showHeading() {
 
 let toastTimer
 async function deleteTask(id) {
-  await save(id)
+  const path = taskPath(id)
+  await save(path)
   try {
-    await api(`tasks/${id}`, { method: 'DELETE' })
+    await api(path, { method: 'DELETE' })
   } catch (error) {
     showProblem(`Not deleted. ${error.message}`)
     return
   }
-  clearTimeout(timers.get(id))
-  unsaved.delete(id)
+  clearTimeout(timers.get(path))
+  unsaved.delete(path)
   const row = rows.get(id)
   if (row) {
     row.editor.destroy()
@@ -363,6 +372,75 @@ async function deleteTask(id) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { $('toast').hidden = true }, UNDO_TIME)
 }
+
+// ---- Reordering ----
+
+const list = $('tasks')
+
+function saveOrder() {
+  queueSave(`days/${selected}`, { order: [...list.children].map((item) => item.dataset.id) })
+}
+
+list.addEventListener('pointerdown', (event) => {
+  const handle = event.target.closest('.handle')
+  if (!handle || event.button !== 0) return
+  event.preventDefault()
+  handle.focus()
+  const item = handle.closest('.task')
+  const order = () => [...list.children].map((row) => row.dataset.id).join()
+  const before = order()
+  const grabbed = event.clientY - item.getBoundingClientRect().top
+  let pointer = event.clientY
+  let frame
+  toolbar.hidden = true
+  item.classList.add('dragging')
+  document.body.classList.add('reordering')
+
+  // The other rows move around the dragged one, which follows the pointer.
+  const follow = () => {
+    if (pointer < 40) scrollBy(0, -8)
+    else if (pointer > innerHeight - 40) scrollBy(0, 8)
+    const height = item.offsetHeight
+    const top = pointer - grabbed
+    const middle = (row) => {
+      const box = row.getBoundingClientRect()
+      return box.top + box.height / 2
+    }
+    let other
+    while ((other = item.previousElementSibling) && top < middle(other)) item.after(other)
+    while ((other = item.nextElementSibling) && top + height > middle(other)) item.before(other)
+    item.style.transform = ''
+    item.style.transform = `translateY(${top - item.getBoundingClientRect().top}px)`
+    frame = requestAnimationFrame(follow)
+  }
+  const move = (e) => { if (e.pointerId === event.pointerId) pointer = e.clientY }
+  const stop = (e) => {
+    if (e.pointerId !== event.pointerId) return
+    cancelAnimationFrame(frame)
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', stop)
+    window.removeEventListener('pointercancel', stop)
+    item.style.transform = ''
+    item.classList.remove('dragging')
+    document.body.classList.remove('reordering')
+    if (item.isConnected && order() !== before) saveOrder()
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', stop)
+  window.addEventListener('pointercancel', stop)
+  frame = requestAnimationFrame(follow)
+})
+list.addEventListener('keydown', (event) => {
+  if (!event.target.matches('.handle')) return
+  const item = event.target.closest('.task')
+  const up = event.key === 'ArrowUp'
+  const other = up ? item.previousElementSibling : item.nextElementSibling
+  if ((!up && event.key !== 'ArrowDown') || !other) return
+  event.preventDefault()
+  if (up) item.after(other)
+  else item.before(other)
+  saveOrder()
+})
 
 // ---- Adding a task ----
 
@@ -396,7 +474,7 @@ async function addTask() {
     if (date === selected && !rows.has(task.id)) {
       const row = taskRow(task)
       rows.set(task.id, row)
-      $('tasks').append(row.item)
+      $('tasks').prepend(row.item)
       $('empty').hidden = true
     }
     if (!unsaved.size) showProblem('')

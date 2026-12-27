@@ -45,6 +45,10 @@ def create_app(data_folder):
     def list_days():
         return jsonify(store.days_in_month(request.args.get("month")))
 
+    @app.patch("/api/days/<day>")
+    def reorder_day(day):
+        return jsonify(order=store.reorder(day, body().get("order")))
+
     @app.post("/api/tasks")
     def add_task():
         data = body()

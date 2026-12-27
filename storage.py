@@ -1,4 +1,7 @@
-"""Stores every task in one CSV file."""
+"""Stores every task in one CSV file.
+
+A day's tasks are shown in the order of their rows, highest priority first.
+"""
 
 import csv
 import os
@@ -153,9 +156,25 @@ class TaskStore:
         }
         with self._lock:
             tasks = self._read()
-            tasks.append(task)
+            tasks.insert(self._day_start(tasks, task["date"]), task)
             self._write(tasks)
         return task
+
+    def reorder(self, day, ids):
+        """Put a day's tasks in the order of ids."""
+        day = parse_date(day)
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            raise InvalidTask("Order must be a list of task ids.")
+        rank = {task_id: position for position, task_id in enumerate(ids)}
+        with self._lock:
+            tasks = self._read()
+            slots = [index for index, task in enumerate(tasks) if task["date"] == day]
+            # A task missing from ids was just added elsewhere, so it stays on top.
+            ordered = sorted((tasks[i] for i in slots), key=lambda t: rank.get(t["id"], -1))
+            for index, task in zip(slots, ordered):
+                tasks[index] = task
+            self._write(tasks)
+        return [task["id"] for task in ordered]
 
     def update(self, task_id, changes):
         values = {}
@@ -182,20 +201,28 @@ class TaskStore:
             tasks = self._read()
             index = self._index(tasks, task_id)
             task = tasks.pop(index)
+            following = [t["id"] for t in tasks[index:] if t["date"] == task["date"]]
             self._write(tasks)
-            self._deleted[task_id] = (index, task)
+            self._deleted[task_id] = (following, task)
 
     def restore(self, task_id):
         """Undo a delete made since the app started."""
         with self._lock:
             if task_id not in self._deleted:
                 raise TaskNotFound(task_id)
-            index, task = self._deleted[task_id]
+            following, task = self._deleted[task_id]
             tasks = self._read()
+            # Go back above the nearest task that was below it.
+            positions = {t["id"]: index for index, t in enumerate(tasks)}
+            index = next((positions[i] for i in following if i in positions), len(tasks))
             tasks.insert(index, task)
             self._write(tasks)
             del self._deleted[task_id]
         return task
+
+    @staticmethod
+    def _day_start(tasks, day):
+        return next((i for i, task in enumerate(tasks) if task["date"] == day), len(tasks))
 
     @staticmethod
     def _index(tasks, task_id):

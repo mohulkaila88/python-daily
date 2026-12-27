@@ -69,8 +69,22 @@ h1 { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 600; letter-spac
   align-items: start;
   padding: 14px 0;
 }
-.task { border-bottom: 1px solid var(--line); }
-#composer { grid-template-columns: 20px minmax(0, 1fr) auto auto; }
+.task { position: relative; border-bottom: 1px solid var(--line); }
+.handle {
+  position: absolute;
+  top: 14px;
+  left: -24px;
+  width: 20px;
+  height: 24px;
+  cursor: grab;
+  touch-action: none;
+  /* Two columns of dots */
+  padding: 3px 4px;
+  background: radial-gradient(circle, var(--quiet) 1.2px, transparent 1.7px) 0 0 / 6px 6px content-box content-box;
+}
+.dragging { z-index: 1; background: var(--raised); box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); }
+.reordering, .reordering * { cursor: grabbing !important; user-select: none; }
+#composer { grid-template-columns: 20px minmax(0, 1fr) auto auto; border-bottom: 1px solid var(--line); }
 
 .task input[type="checkbox"] {
   appearance: none;
@@ -124,9 +138,9 @@ h1 { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 600; letter-spac
 .time button:hover, .remove:hover { color: var(--ink); }
 .remove { width: 28px; height: 24px; padding: 0; color: var(--quiet); font-size: 18px; line-height: 1; }
 @media (hover: hover) {
-  .task .add-time, .task .clear-time, .remove { opacity: 0; transition: opacity 0.15s; }
-  .task:hover :is(.add-time, .clear-time, .remove),
-  .task:focus-within :is(.add-time, .clear-time, .remove) { opacity: 1; }
+  .task .add-time, .task .clear-time, .remove, .handle { opacity: 0; transition: opacity 0.15s; }
+  .task:hover :is(.add-time, .clear-time, .remove, .handle),
+  .task:focus-within :is(.add-time, .clear-time, .remove, .handle) { opacity: 1; }
 }
 
 .plus { color: var(--quiet); font-size: 20px; line-height: 24px; text-align: center; }

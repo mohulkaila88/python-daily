@@ -75,13 +75,40 @@ def test_bad_values_change_nothing(store):
 
 
 def test_delete_then_restore_keeps_position(store):
-    ids = [store.add(DAY, f"<p>{n}</p>")["id"] for n in range(3)]
+    ids = [store.add(DAY, f"<p>{n}</p>")["id"] for n in range(3)][::-1]
     store.delete(ids[1])
     assert [t["id"] for t in store.for_day(DAY)] == [ids[0], ids[2]]
     store.restore(ids[1])
     assert [t["id"] for t in store.for_day(DAY)] == ids
     with pytest.raises(TaskNotFound):
         store.restore(ids[1])
+
+
+def test_new_tasks_go_on_top_of_their_day(store):
+    for day, name in ((DAY, "workout"), ("2026-12-28", "other"), (DAY, "python")):
+        store.add(day, f"<p>{name}</p>")
+    assert [t["description"] for t in store.for_day(DAY)] == ["python", "workout"]
+
+
+def test_reorder_only_touches_its_day(store):
+    other = store.add("2026-12-28", "<p>other</p>")["id"]
+    c, b, a = (store.add(DAY, f"<p>{n}</p>")["id"] for n in "cba")
+    store.reorder(DAY, [c, a, "gone", other, b])
+    assert [t["id"] for t in store.for_day(DAY)] == [c, a, b]
+    assert [t["id"] for t in store.for_day("2026-12-28")] == [other]
+    late = store.add(DAY, "<p>late</p>")["id"]
+    store.reorder(DAY, [b, a, c])
+    assert [t["id"] for t in store.for_day(DAY)] == [late, b, a, c]
+    with pytest.raises(InvalidTask):
+        store.reorder(DAY, None)
+
+
+def test_restore_after_another_task_was_added(store):
+    c, b, a = (store.add(DAY, f"<p>{n}</p>")["id"] for n in "cba")
+    store.delete(b)
+    new = store.add(DAY, "<p>new</p>")["id"]
+    store.restore(b)
+    assert [t["id"] for t in store.for_day(DAY)] == [new, a, b, c]
 
 
 def test_failed_save_leaves_the_old_file(store, monkeypatch):

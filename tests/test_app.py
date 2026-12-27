@@ -24,6 +24,15 @@ def test_full_life_of_a_task(client):
     assert len(client.get(f"/api/tasks?date={DAY}").json) == 1
 
 
+def test_reorder(client):
+    ids = [
+        client.post("/api/tasks", json={"date": DAY, "description_html": f"<p>{n}</p>"}).json["id"]
+        for n in range(2)
+    ]
+    assert client.patch(f"/api/days/{DAY}", json={"order": ids}).json == {"order": ids}
+    assert [t["id"] for t in client.get(f"/api/tasks?date={DAY}").json] == ids
+
+
 def test_errors_are_explained(client):
     assert client.get("/api/tasks").status_code == 400
     assert client.get("/api/days?month=soon").status_code == 400
