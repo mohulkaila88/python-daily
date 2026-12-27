@@ -583,4 +583,26 @@ function checkDate() {
 setInterval(checkDate, 30000)
 document.addEventListener('visibilitychange', () => document.hidden || checkDate())
 
+// ---- Updates ----
+// When the app restarts with new code, reload this page to match, but not
+// while something is being typed or still has to be saved.
+
+let version
+
+async function checkVersion() {
+  try {
+    const running = (await api('ping')).version
+    version ??= running
+    const busy = unsaved.size || sending.size || adding || composer.getText().trim()
+      || (document.hasFocus() && document.activeElement.closest('.tiptap, .time, #toolbar'))
+      || !$('toast').hidden
+    if (running !== version && !busy) location.reload()
+  } catch {
+    // The app is stopped, perhaps for an update. Try again next time.
+  }
+}
+setInterval(checkVersion, 3000)
+document.addEventListener('visibilitychange', () => document.hidden || checkVersion())
+checkVersion()
+
 openDay(today)

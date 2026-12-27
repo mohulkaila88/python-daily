@@ -47,5 +47,19 @@ def test_other_websites_cannot_write(client):
     assert client.get("/api/ping", headers={"Host": "evil.example"}).status_code == 400
 
 
+def test_stop_needs_json(tmp_path):
+    stopped = []
+    client = create_app(tmp_path, stop=lambda: stopped.append(True)).test_client()
+    assert client.post("/api/stop", data="{}", content_type="text/plain").status_code == 415
+    assert not stopped
+    assert client.post("/api/stop", json={}).status_code == 204
+    assert stopped
+
+
+def test_browser_checks_for_new_files(client):
+    for path in ("/", "/static/app.js", "/static/style.css"):
+        assert "no-cache" in client.get(path).headers["Cache-Control"]
+
+
 def test_page_loads(client):
     assert b"<title>" in client.get("/").data

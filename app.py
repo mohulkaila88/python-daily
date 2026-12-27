@@ -1,9 +1,13 @@
 """A small personal to-do list, served on this computer only."""
 
 import argparse
+import hashlib
 import json
 import os
+import signal
 import threading
+import time
+import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -16,12 +20,27 @@ ROOT = Path(__file__).resolve().parent
 APP_NAME = "python-daily-todo"
 
 
-def create_app(data_folder):
+def code_version():
+    """Identify the app's files, so an update can be told from a plain restart."""
+    digest = hashlib.sha256()
+    for path in sorted([*ROOT.glob("*.py"), *(ROOT / "static").iterdir()]):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+def stop_soon():
+    # Leave time to answer the request before stopping, as Ctrl+C would.
+    threading.Timer(0.2, signal.raise_signal, [signal.SIGINT]).start()
+
+
+def create_app(data_folder, stop=stop_soon):
     app = Flask(__name__, static_folder=str(ROOT / "static"))
     # Refuse requests that reach this computer under another site's name.
     app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
     store = TaskStore(data_folder)
+    version = code_version()
 
     def body():
         data = request.get_json()
@@ -35,7 +54,13 @@ def create_app(data_folder):
 
     @app.get("/api/ping")
     def ping():
-        return jsonify(app=APP_NAME)
+        return jsonify(app=APP_NAME, version=version)
+
+    @app.post("/api/stop")
+    def stop_app():
+        body()  # Requiring JSON keeps other websites from calling this.
+        stop()
+        return "", 204
 
     @app.get("/api/tasks")
     def list_tasks():
@@ -92,12 +117,32 @@ def create_app(data_folder):
     return app
 
 
-def already_running(url):
+def running_version(url):
+    """Return the version already running at url, or None if there is none."""
     try:
         with urllib.request.urlopen(url + "/api/ping", timeout=1) as response:
-            return json.load(response).get("app") == APP_NAME
+            answer = json.load(response)
+            return answer.get("version", "") if answer.get("app") == APP_NAME else None
     except (OSError, ValueError, AttributeError):
-        return False
+        return None
+
+
+def stop_running(url):
+    """Stop the copy running at url. Return whether it stopped."""
+    stop = urllib.request.Request(
+        url + "/api/stop", data=b"{}", headers={"Content-Type": "application/json"}
+    )
+    try:
+        urllib.request.urlopen(stop, timeout=2).close()
+    except urllib.error.HTTPError:
+        return False  # The first versions cannot be stopped this way.
+    except OSError:
+        pass
+    for _ in range(50):
+        if running_version(url) is None:
+            return True
+        time.sleep(0.1)
+    return False
 
 
 def main():
@@ -107,11 +152,19 @@ def main():
     args = parser.parse_args()
     url = f"http://127.0.0.1:{args.port}"
 
-    if already_running(url):
+    running = running_version(url)
+    if running == code_version():
         print(f"The to-do list is already running at {url}")
         if not args.no_browser:
             webbrowser.open(url)
         return
+    if running is not None:
+        print("Replacing the older version that is still running...")
+        if not stop_running(url):
+            raise SystemExit(
+                "An older version is still running in another terminal window. "
+                "Press Ctrl+C there, then run this again."
+            )
 
     app = create_app(os.environ.get("TODO_DATA_DIR") or ROOT / "data")
     if not args.no_browser:
