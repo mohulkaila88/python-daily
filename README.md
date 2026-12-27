@@ -33,7 +33,7 @@ To keep the data somewhere else, set `TODO_DATA_DIR` to a folder before starting
 
 ## Update it
 
-Stop the app, download the new version, and copy your `data` folder from the old `python-daily` folder into the new one before starting. If you use Git, `git pull` is enough.
+Download the new version and copy your `data` folder from the old `python-daily` folder into the new one before starting. If you use Git, `git pull` is enough. Starting the new version replaces an older one that is still running, and open pages refresh themselves.
 
 ## Develop it
 
